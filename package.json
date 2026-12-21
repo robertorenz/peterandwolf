@@ -1,0 +1,1 @@
+{"name":"peter-and-the-wolf","version":"0.1.0","private":true,"type":"module","scripts":{"samples":"node tools/fetch-samples.mjs","build":"node tools/build.mjs","test":"node tools/build.mjs && node tools/playtest.mjs"},"devDependencies":{"@fontsource/alegreya-sans":"^5.3.1","@fontsource/yeseva-one":"^5.3.1","esbuild":"^0.28.2","playwright-core":"^1.66.1","three":"^0.188.0"}}

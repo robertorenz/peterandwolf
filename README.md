@@ -1,0 +1,43 @@
+# Peter and the Wolf
+
+An original 3D family adventure based on the classic story. One connected snowy valley, all the characters, and an orchestra that follows what you do.
+
+**Play:** open `dist/index.html` in a browser. It is a single file with nothing to install.
+
+## What you can play
+1. **The Garden Gate**: talk to Grandfather, wait for him to nod off, slip out.
+2. **The Open Meadow**: meet the duck and the cat, find golden notes, ride the rope tow.
+3. **The Great Hill**: fetch the rope, then sled 640 m of jumps, hoops and obstacles behind Sasha the bird.
+4. **The Wolf Comes**: dusk falls; dodge the wolf or make him dizzy with snowballs.
+5. **Catching the Wolf**: from the tree branch, time three rope throws, then pull.
+6. **The Grand Parade**: choose where the wolf goes. Free exploring afterwards.
+
+There is no game over. Missed rope throws make the next one easier.
+
+## Controls
+| | Keyboard | Gamepad | Touch |
+|---|---|---|---|
+| Move / steer | WASD or arrows | Left stick | Stick |
+| Jump / drop rope | Space | A | Jump |
+| Talk / use | E | X | Use |
+| Snowball / call Sasha | F or click | B | Throw |
+| Look | Drag | Right stick | Drag |
+| Pause, volume, jump to a chapter | Esc | Start | Pause button |
+
+## Music
+Every tune is original (nothing is taken from Prokofiev's score). Peter is strings, the bird flute, duck oboe, cat clarinet, Grandfather bassoon, wolf French horns, hunters drums and winds. Instruments join the meadow music as you meet their owners.
+
+## Development
+```
+npm install
+npm run build     # bundles src/ into dist/index.html
+npm test          # builds, then plays the whole story in headless Chrome
+npm run samples   # re-downloads the instrument samples
+```
+`src/world.js` valley and terrain · `src/characters.js` cast · `src/music.js` score and orchestra · `src/ui.js` input, dialogue, modals · `src/game.js` story, sledding, wolf capture
+
+## Ideas not built yet
+Rescuing the duck across breaking ice · the full cat chase · sneaking past Grandfather · wolf clues that unlock a hidden ending
+
+## Credits
+Instrument samples: FluidR3 GM by Frank Wen, CC BY 3.0, via [midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts). Three.js (MIT). Yeseva One and Alegreya Sans (OFL).

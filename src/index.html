@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Peter and the Wolf</title>
+<meta name="claude:search" content="A 3D storybook adventure game based on Peter and the Wolf. The player walks a snowy valley as Peter, rides a sled down the Great Hill collecting golden notes, and ropes the wolf from a tree branch. Painted wooden toy look, with an original orchestral score where each character has an instrument. Family platformer and sledding game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/*FONTS*/
+:root{--pine:#12362d;--pine2:#1e5143;--cream:#fbf5e8;--ink:#1d2b27;--red:#b93527;--gold:#e8b13c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#a9cbdc;font:18px/1.45 "Alegreya Sans",system-ui,sans-serif;color:var(--cream);user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+h1,h2{font-family:"Yeseva One",Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+[hidden]{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none}
+#goal{position:absolute;left:20px;top:18px;max-width:min(360px,58vw);background:var(--pine);border-radius:10px;padding:10px 16px 11px;box-shadow:0 4px 18px #0b1f1a55}
+#goal b{display:block;font:400 15px "Yeseva One",serif;color:var(--gold)}
+#tally{position:absolute;right:76px;top:18px;height:46px;background:var(--pine);border-radius:23px;padding:0 18px 0 12px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:21px;font-variant-numeric:tabular-nums;box-shadow:0 4px 18px #0b1f1a55}
+#tally svg{width:24px;height:28px}#tally.pop{animation:pop .22s}
+@keyframes pop{50%{transform:scale(1.14)}}
+#menu{position:absolute;right:20px;top:18px;width:46px;height:46px;border-radius:50%;border:0;background:var(--red);pointer-events:auto;cursor:pointer;display:grid;place-items:center;box-shadow:0 4px 18px #0b1f1a55}
+#menu i,#menu i:before{content:"";width:5px;height:17px;background:var(--cream);border-radius:2px;display:block}#menu i{margin-left:-10px}#menu i:before{transform:translateX(10px)}
+#talk{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:min(680px,calc(100vw - 32px));background:var(--cream);color:var(--ink);border-radius:14px;padding:15px 22px 16px;font-size:21px;line-height:1.35;box-shadow:0 10px 34px #0b1f1a66;pointer-events:auto;cursor:pointer}
+#talk header{display:flex;align-items:baseline;gap:10px;margin-bottom:3px}#talk header b{font:400 20px "Yeseva One",serif}#talk header span{font-size:15px;color:#5a6b65}
+#talk footer{position:absolute;right:16px;top:14px;font-size:14px;color:#5a6b65}
+#prompt{position:absolute;left:50%;bottom:27%;transform:translateX(-50%);background:var(--pine);border-radius:30px;padding:8px 20px 8px 9px;display:flex;gap:11px;align-items:center;font-weight:700;font-size:20px;white-space:nowrap;box-shadow:0 4px 18px #0b1f1a66}
+kbd{font:700 16px "Alegreya Sans",sans-serif;background:var(--gold);color:var(--ink);border-radius:7px;min-width:32px;padding:4px 9px;text-align:center;display:inline-block}
+#arrow{position:absolute;left:0;top:0;display:grid;place-items:center;font-weight:700;font-size:15px;color:#fff;text-shadow:0 1px 4px #0b1f1a,0 0 2px #0b1f1a}
+#arrow svg{width:34px;height:34px;filter:drop-shadow(0 2px 3px #0b1f1a88)}
+#card{position:absolute;left:0;right:0;top:15%;text-align:center;opacity:0;transition:opacity .7s;text-shadow:0 3px 22px #0b1f1acc,0 1px 3px #0b1f1a}
+#card.on{opacity:1}#card h2{font-size:clamp(38px,7vw,82px)}#card p{margin:8px 0 0;font-size:23px}
+#speed{position:absolute;right:24px;bottom:28px;text-align:right;text-shadow:0 2px 10px #0b1f1a;font-weight:700}#speed b{font:400 52px/1 "Yeseva One",serif;display:block}
+#track{position:absolute;right:30px;top:90px;bottom:150px;width:8px;border-radius:4px;background:#12362d99}#track i{position:absolute;left:-6px;width:20px;height:20px;border-radius:50%;background:var(--red);border:3px solid var(--cream)}
+#dial{position:absolute;left:24px;bottom:28px;width:min(210px,40vw);background:var(--pine);border-radius:16px;padding:12px;text-align:center;font-weight:700;box-shadow:0 6px 24px #0b1f1a66}#dial svg{width:100%;display:block}#dial div{line-height:1.2;font-size:16px}
+#hoist{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:min(420px,80vw);text-align:center;font:400 28px "Yeseva One",serif;text-shadow:0 2px 12px #0b1f1a}#hoist div{height:24px;border-radius:12px;background:var(--pine);overflow:hidden;margin-top:8px;border:3px solid var(--cream)}#hoist i{display:block;height:100%;width:0;background:var(--gold)}
+#shade{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#0b231ca6;overflow:auto;touch-action:auto}
+.modal{width:min(540px,100%);background:var(--cream);color:var(--ink);border-radius:18px;padding:30px 32px 28px;box-shadow:0 24px 80px #0008;border-top:10px solid var(--red)}
+.modal h2{font-size:36px;margin-bottom:10px}.modal p{margin:0 0 14px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+button.b{font:700 18px "Alegreya Sans",sans-serif;min-height:48px;padding:10px 22px;border-radius:10px;border:2px solid var(--pine);background:transparent;color:var(--pine);cursor:pointer}
+button.b:hover{background:#12362d18}button.b.main{background:var(--red);border-color:var(--red);color:#fff}button.b.main:hover{background:#9d2a1e}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 4px}.stats div{border-top:2px solid var(--gold);padding-top:8px;font-size:16px}.stats b{display:block;font:400 30px/1.1 "Yeseva One",serif}
+dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:0;align-items:center;font-size:17px}dt{white-space:nowrap}dd{margin:0}
+label{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:12px;margin:6px 0;font-weight:700}input[type=range]{accent-color:var(--red);width:100%;height:28px}
+.small{font-size:15px;color:#50615b}.modal h3{margin:18px 0 8px;font:400 20px "Yeseva One",serif}
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:clamp(22px,6vw,76px);background:linear-gradient(75deg,#0d2a23e0 0%,#0d2a2390 34%,#0d2a2300 62%)}
+#title h1{font-size:clamp(50px,9.5vw,124px);line-height:.95;text-shadow:0 4px 30px #0b1f1a88}#title p{font-size:21px;max-width:29em;margin:18px 0 26px}
+#title button{font-size:22px;padding:14px 34px;min-height:58px}
+#stick{position:absolute;left:26px;bottom:30px;width:132px;height:132px;border-radius:50%;background:#12362d66;border:3px solid #fbf5e899;pointer-events:auto}#stick i{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:var(--cream)}
+#pads{position:absolute;right:18px;bottom:26px;display:grid;grid-template-columns:repeat(2,76px);gap:10px;pointer-events:auto}#pads button{height:76px;border-radius:50%;border:3px solid var(--cream);background:var(--pine);color:var(--cream);font:700 16px "Alegreya Sans",sans-serif}#pads button:last-child{grid-column:2;background:var(--red)}
+body.touch #speed{bottom:210px}body.touch #dial{bottom:auto;top:110px;width:150px}body.touch #talk{bottom:206px;font-size:18px}body.touch #prompt{bottom:44%}
+@media(max-width:600px){#goal{font-size:16px;left:12px;top:12px}#tally{right:64px;top:12px}#menu{right:12px;top:12px}.modal{padding:22px 20px}.stats b{font-size:24px}.modal h2{font-size:29px}}
+@media(prefers-reduced-motion:reduce){#tally.pop{animation:none}#card{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="3D view of the valley"></canvas>
+<div id="hud" hidden>
+  <div id="goal"><b id="goalT"></b><span id="goalX"></span></div>
+  <div id="tally"><svg viewBox="0 0 24 28" aria-hidden="true"><ellipse cx="8" cy="22" rx="7" ry="5" transform="rotate(-20 8 22)" fill="#e8b13c"/><path d="M14 21V2c2 5 8 5 7 12" fill="none" stroke="#e8b13c" stroke-width="3" stroke-linecap="round"/></svg><span id="count">0</span></div>
+  <button id="menu" aria-label="Pause and options"><i></i></button>
+  <div id="arrow" hidden><svg viewBox="0 0 34 34"><path d="M17 3 30 27 17 21 4 27Z" fill="#e8b13c" stroke="#12362d" stroke-width="2"/></svg><span></span></div>
+  <div id="speed" hidden><b>0</b>km/h</div><div id="track" hidden><i></i></div>
+  <div id="dial" hidden><svg viewBox="-60 -60 120 120"><circle r="44" fill="none" stroke="#2f6b54" stroke-width="12"/><g transform="rotate(180)"><path id="zone" fill="none" stroke="#e8b13c" stroke-width="14"/><circle r="9" fill="#6a4a34"/><g id="wdot"><circle cy="-44" r="9" fill="#c3c9c8" stroke="#1d2b27" stroke-width="2.5"/></g></g></svg><div id="dialT"></div></div>
+  <div id="hoist" hidden>Pull!<div><i></i></div></div>
+  <div id="prompt" hidden><kbd>E</kbd><span></span></div>
+  <div id="card" aria-live="polite"><h2></h2><p></p></div>
+  <div id="talk" hidden aria-live="polite"><header><b></b><span></span></header><div></div><footer></footer></div>
+  <div id="touch" hidden><div id="stick"><i></i></div><div id="pads"><button data-k="act">Use</button><button data-k="jump">Jump</button><button data-k="throw">Throw</button></div></div>
+</div>
+<div id="title"><h1>Peter and<br>the Wolf</h1><p>A snowy valley, a very fast sled, a length of rope, and an orchestra that follows wherever you go.</p><button class="b main" id="play">Begin the story</button></div>
+<div id="shade" hidden></div>
+<script>/*APP*/</script>
+</body>
+</html>
