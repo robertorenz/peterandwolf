@@ -2,7 +2,7 @@
 
 An original 3D family adventure based on the classic story. One connected snowy valley, all the characters, and an orchestra that follows what you do.
 
-**Play:** open `dist/index.html` in a browser. It is a single file with nothing to install.
+**[Play it in your browser](https://robertorenz.github.io/peterandwolf/)**, or download `dist/index.html` and open it. It is a single file with nothing to install.
 
 ## What you can play
 1. **The Garden Gate**: tiptoe for the key while Grandfather snores, and freeze when he stops.
@@ -38,6 +38,8 @@ npm test          # builds, then plays the whole story in headless Chrome
 npm run samples   # re-downloads the instrument samples
 ```
 `src/world.js` valley and terrain · `src/characters.js` cast · `src/music.js` score and orchestra · `src/ui.js` input, dialogue, modals · `src/game.js` story, sledding, wolf capture · `src/chapters.js` Grandfather, cat, duck and clues
+
+Pushing a new `dist/` to `main` updates the page on GitHub Pages.
 
 `node tools/playtest.mjs ice` plays one part only (`garden`, `cat`, `sled`, `ice`, `wolf`, `ending`, `audio`).
 
