@@ -1,8 +1,9 @@
 // Peter and the Wolf: story flow, movement, sledding and the wolf capture.
 import * as THREE from 'three';
-import { buildWorld, heightAt, chuteX, chuteSlope, chuteD, chutePoint, PLACES, BOUNDS, C, mesh, mat } from './world.js';
+import { buildWorld, heightAt, chuteX, chuteSlope, chuteD, chutePoint, PLACES, PERCHES, CLUES, BOUNDS, C, mesh, mat } from './world.js';
 import * as cast from './characters.js';
 import { Orchestra } from './music.js';
+import { makeChapters } from './chapters.js';
 import { input, modal, talk, hud, setupInput, pollPad, $ } from './ui.js';
 
 const V3 = THREE.Vector3, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
@@ -80,7 +81,8 @@ function updateParticles(dt, t) {
 }
 
 // ---------- state ----------
-const G = { phase: 'title', notes: 0, time: 0, t: 0, chimeN: 0, chimeT: 0, misses: 0, tumbles: 0, hint: 0, met: {}, ending: null, bestRun: 0 };
+const G = { phase: 'title', notes: 0, time: 0, t: 0, chimeN: 0, chimeT: 0, misses: 0, tumbles: 0, hint: 0, met: {}, clues: new Set(), ending: null, bestRun: 0 };
+const WALK = ['garden', 'meadow', 'cat', 'top', 'ice', 'dusk', 'free'];
 const P = { vy: 0, ground: true, face: Math.PI, stun: 0, safe: 0, vx: 0, vz: 0 };
 const cam = { yaw: Math.PI, pitch: .28, dist: 8, pos: new V3(0, 12, 70), look: new V3(), shake: 0, fov: 58 };
 const S = { vx: 0, vy: 0, vz: 0, y: 0, air: 0, heading: 0, hit: 0, boost: 0, time: 0, notes: 0, still: 0, done: false, lean: 0 };
@@ -94,13 +96,15 @@ const goal = (title, text, pos) => { hud.goal(title, text); goalAt = pos ? new V
 const say = (lines, then) => talk.say(lines, then);
 talk.onLine = who => { music.call(who); G.speaker = who; };
 
+const chap = makeChapters({ G, P, W, cam, env, peter, grandfather, bird, duck, cat, wolf, world, music, at, goal, say, burst, fly, camSnap, scene, treePos, startDusk: f => startDusk(f) });
+
 /** Set the whole valley up for a chapter. Also used by "Jump to" in the pause menu. */
 function start(phase) {
-  talk.clear(); hud.prompt(''); G.phase = phase; parade = null; P.stun = P.safe = P.vy = 0; P.ground = true; peter.pose = 'walk'; peter.root.visible = true; peter.wind = undefined; cam.fov = 58; peter.root.rotation.set(0, 0, 0);
+  talk.clear(); hud.prompt(''); chap.stop(); world.ice.show(false); wolf.horn.visible = false; music.layer('horn', 0); G.phase = phase; parade = null; P.stun = P.safe = P.vy = 0; P.ground = true; peter.pose = 'walk'; peter.root.visible = true; peter.wind = undefined; cam.fov = 58; peter.root.rotation.set(0, 0, 0);
   for (const id of ['#speed', '#track', '#dial', '#hoist']) hud.show(id, false);
   for (const r of ropes) r.visible = false; loop.visible = spot.visible = false; wolf.pose = 'walk'; music.slide(0, false);
-  const day = ['garden', 'meadow', 'top', 'sled'].includes(phase);
-  if (day) { wolf.root.visible = false; W.mode = 'off'; at(cat, -10, 6, 0); cat.home = null; at(duck, PLACES.pond.x, PLACES.pond.z, 0); for (const h of hunters) h.root.visible = false; }
+  const day = ['garden', 'meadow', 'cat', 'top', 'sled'].includes(phase);
+  if (day) { wolf.root.visible = false; W.mode = 'off'; if (G.met.treed) chap.treeCat(); else at(cat, -10, 6, 0); at(duck, PLACES.pond.x, PLACES.pond.z, 0); for (const h of hunters) h.root.visible = false; }
   if (day) env.to = 'day';
   if (phase === 'garden') {
     at(peter, 0, 36, Math.PI); P.face = cam.yaw = Math.PI; at(grandfather, 3.6, 25.4, -.4); grandfather.pose = 'walk'; gate(false); peter.rope.visible = false; hutRope.visible = true; parkSled(); bird.root.position.set(5, 6, 28);
@@ -109,14 +113,21 @@ function start(phase) {
     say([['Sasha', 'Peter! Peter! The snow on the Great Hill is perfect today!'], ['Peter', 'Then let’s go, Sasha. Grandfather is by the gate.']]);
   }
   if (phase === 'meadow') { gate(true); grandfather.pose = 'sit'; at(grandfather, 4.2, 25.2, Math.PI); peter.rope.visible = false; hutRope.visible = true; parkSled(); music.play('meadow'); goal('The Open Meadow', 'Ride the rope tow up the Great Hill, or wander and meet everyone', PLACES.towBottom); }
+  if (phase === 'cat') { G.met.treed = 0; gate(true); grandfather.pose = 'sit'; at(grandfather, 4.2, 25.2, Math.PI); peter.rope.visible = false; hutRope.visible = true; parkSled(); at(peter, -2, 12, Math.PI); P.face = cam.yaw = Math.PI; chap.startCat(); }
   if (phase === 'top') {
     at(peter, PLACES.towTop.x - 2, PLACES.towTop.z - 3, -Math.PI / 2); P.face = cam.yaw = -Math.PI / 2; gate(true); grandfather.pose = 'sit'; at(grandfather, 4.2, 25.2, Math.PI); parkSled(); music.play('tow');
     if (peter.rope.visible) goal('The Great Hill', 'Hop on the sled', PLACES.sled); else { hutRope.visible = true; goal('The Great Hill', 'Fetch the rope from the woodcutter’s hut', PLACES.hut); }
   }
   if (phase === 'sled') startSled();
+  if (phase === 'ice') startIce();
   if (phase === 'dusk') startDusk();
   if (phase === 'capture') startCapture();
   camSnap();
+}
+/** After the sled: the duck needs help. */
+function startIce() {
+  for (const id of ['#speed', '#track']) hud.show(id, false); peter.pose = 'walk'; peter.root.rotation.set(0, 0, 0); peter.wind = undefined; peter.rope.visible = true; hutRope.visible = false; gate(true); at(grandfather, 4, 25.5, Math.PI); grandfather.pose = 'walk';
+  for (const h of hunters) h.root.visible = false; sled.position.set(-34, heightAt(-34, -23), -23); sled.rotation.set(0, .9, 0); sled.visible = true; chap.startIce(); camSnap();
 }
 function gate(open) { world.gate.box.off = open; world.gate.want = open ? 1 : 0; }
 function parkSled() { const { x, z } = PLACES.sled; sled.position.set(x, heightAt(x, z), z); sled.rotation.set(0, 0, 0); sled.visible = true; }
@@ -124,16 +135,16 @@ function parkSled() { const { x, z } = PLACES.sled; sled.position.set(x, heightA
 // ---------- things you can use ----------
 const dist2 = (p, x, z) => Math.hypot(p.x - x, p.z - z), pp0 = peter.root.position;
 const USE = [
-  { x: 3.6, z: 25.4, r: 3.2, label: 'Talk to Grandfather', when: () => G.phase === 'garden' && !G.met.gf, go() { G.met.gf = 1; say([['Grandfather', 'Stay in the garden, Peter. What if a wolf came out of the forest?'], ['Peter', 'I’d catch him, Grandfather. I’d only need a good rope.'], ['Grandfather', 'Hmph! A rope, he says… I shall just… rest my eyes… and watch this gate…'], ['Sasha', 'He’s asleep! Quick, and quietly.']], () => { grandfather.pose = 'sit'; at(grandfather, 4.2, 25.2, Math.PI); goal('The Garden Gate', 'Open the gate', PLACES.gate); }); } },
-  { x: 0, z: 23, r: 3.4, label: 'Open the gate', when: () => G.phase === 'garden' && grandfather.pose === 'sit', go() { gate(true); music.run('pizzicato_strings', 55, [0, 4, 7, 12], .08); G.phase = 'meadow'; hud.card('The Open Meadow', 'The whole valley is yours'); goal('The Open Meadow', 'Ride the rope tow up the Great Hill, or wander and meet everyone', PLACES.towBottom); say([['Sasha', 'There’s an old hut at the top of the hill. The woodcutter keeps rope in it!'], ['Sasha', 'Take the rope tow. It’s straight ahead, past the red posts.']]); } },
+  { x: 3.6, z: 25.4, r: 3.2, label: 'Talk to Grandfather', when: () => G.phase === 'garden' && !G.met.gf, go() { G.met.gf = 1; say([['Grandfather', 'Stay in the garden, Peter. What if a wolf came out of the forest?'], ['Peter', 'I’d catch him, Grandfather. I’d only need a good rope.'], ['Grandfather', 'Hmph! A rope, he says… I shall just… rest my eyes… and watch this gate…'], ['Sasha', 'He’s asleep! Quick, and quietly.']], () => chap.startSneak()); } },
+  { x: 0, z: 23, r: 3.4, label: 'Open the gate', when: () => G.phase === 'garden' && chap.N.key, go() { chap.endSneak(); gate(true); music.play('meadow'); music.run('pizzicato_strings', 55, [0, 4, 7, 12], .08); G.phase = 'meadow'; hud.card('The Open Meadow', 'The whole valley is yours'); goal('The Open Meadow', 'Follow Sasha to the bird table', { ...PERCHES[0], up: 5 }); say([['Sasha', 'We did it! Come on, there’s a bird table in the meadow with my name on it.'], ['Sasha', 'And look out for anything that glints. Somebody’s been in our valley.']]); } },
   { x: PLACES.towBottom.x, z: PLACES.towBottom.z, r: 4, label: 'Hold on to the rope tow', when: () => ['meadow', 'free'].includes(G.phase), go() { G.back = G.phase; G.phase = 'tow'; tow = 0; music.play('tow'); goal('The Great Hill', 'Up we go!', null); music.puff(); if (G.back !== 'free') say([['Sasha', 'Look back, Peter. You can see the cottage, and the pond, and all of the forest.'], ['Peter', 'It’s a big forest.'], ['Sasha', 'Yes. I don’t sing in that part.']]); } },
   { x: PLACES.hut.x, z: PLACES.hut.z, r: 3.2, label: 'Take the rope', when: () => G.phase === 'top' && !peter.rope.visible, go() { peter.rope.visible = true; hutRope.visible = false; music.run('orchestral_harp', 62, [0, 4, 7, 12, 16, 19], .07); burst(pp0, 26, C.gold, 3, 1, 2); goal('The Great Hill', 'Hop on the sled', PLACES.sled); say([['Peter', 'A good strong one. And look, somebody left a sled.'], ['Sasha', 'I’ll fly ahead and show you the best line. Try to keep up!']]); } },
   { x: PLACES.sled.x, z: PLACES.sled.z, r: 3.4, label: 'Hop on the sled', when: () => G.phase === 'top' && peter.rope.visible, go() { start('sled'); } },
   { x: treePos.x, z: treePos.z, r: 3.6, label: 'Climb the tree', when: () => G.phase === 'dusk' && P.stun <= 0, go() { startCapture(); } },
+  ...chap.uses,
 ];
 const CHATS = [
   { id: 'duck', pos: () => duck.root.position, r: 14, lines: [['Duck', 'Good morning! Do come in, the water is only slightly freezing.'], ['Sasha', 'What sort of bird sits in a pond all day?'], ['Duck', 'What sort of bird doesn’t? You’re missing out, dear.']], then: () => music.layer('duck', 1) },
-  { id: 'cat', pos: () => cat.root.position, r: 8, lines: [['Cat', 'Don’t mind me. I was only admiring your little friend.'], ['Sasha', 'He was admiring me like breakfast! Throw a snowball at him, Peter!']], then: () => music.layer('cat', 1) },
 ];
 
 // ---------- walking ----------
@@ -142,15 +153,15 @@ function walk(dt) {
   if (P.stun > 0) { P.stun -= dt; P.vx *= 1 - damp(3, dt); P.vz *= 1 - damp(3, dt); peter.root.rotation.x = -1.35 * Math.min(1, P.stun * 2.5); }
   else {
     peter.root.rotation.x = 0; const a = input.axis(), f = cam.yaw, onIce = dist2(p, PLACES.pond.x, PLACES.pond.z) < PLACES.pond.r;
-    const wx = Math.sin(f) * a.y - Math.cos(f) * a.x, wz = Math.cos(f) * a.y + Math.sin(f) * a.x, k = damp(P.ground ? (onIce ? 1.4 : 11) : 4, dt);
-    P.vx += (wx * 8.6 - P.vx) * k; P.vz += (wz * 8.6 - P.vz) * k;
+    const wx = Math.sin(f) * a.y - Math.cos(f) * a.x, wz = Math.cos(f) * a.y + Math.sin(f) * a.x, top = chap.speed(), k = damp(P.ground ? (onIce ? (G.phase === 'ice' ? 4.2 : 1.4) : 11) : 4, dt);
+    P.vx += (wx * top - P.vx) * k; P.vz += (wz * top - P.vz) * k;
     if (Math.hypot(a.x, a.y) > .1) { P.face += wrap(Math.atan2(wx, wz) - P.face) * damp(13, dt); if (performance.now() - input.lastLook > 1100) cam.yaw += wrap(P.face - cam.yaw) * damp(Math.abs(a.x) > .2 && a.y > -.5 ? 1.5 : .5, dt) * (a.y < -.5 ? 0 : 1); }
     if (input.hit('jump') && P.ground) { P.vy = 8.4; P.ground = false; music.run('pizzicato_strings', 67, [0, 5], .05, .4); }
   }
   const ox = p.x, oz = p.z; p.x += P.vx * dt; p.z += P.vz * dt; world.collide(p, .45);
-  const pd = Math.hypot(p.x - PLACES.pond.x, p.z - PLACES.pond.z); if (pd < 9.8) { const s = 9.8 / Math.max(.01, pd); p.x = PLACES.pond.x + (p.x - PLACES.pond.x) * s; p.z = PLACES.pond.z + (p.z - PLACES.pond.z) * s; }
+  const pd = Math.hypot(p.x - PLACES.pond.x, p.z - PLACES.pond.z); const rim = world.ice.broken ? 21.9 : 9.8; if (G.phase !== 'ice' && pd < rim) { const s = rim / Math.max(.01, pd); p.x = PLACES.pond.x + (p.x - PLACES.pond.x) * s; p.z = PLACES.pond.z + (p.z - PLACES.pond.z) * s; }
   p.x = clamp(p.x, BOUNDS.x0, BOUNDS.x1); p.z = clamp(p.z, BOUNDS.z0, BOUNDS.z1);
-  let g = heightAt(p.x, p.z); if (pd < PLACES.pond.r + 2.4) g = Math.max(g, world.pondY);
+  let g = heightAt(p.x, p.z); if (G.phase === 'ice') g = chap.iceGround(p, g); else if (pd < PLACES.pond.r + 2.4 && !world.ice.broken) g = Math.max(g, world.pondY);
   if (P.ground && g - p.y > -.7) p.y = lerp(p.y, g, damp(26, dt)); else { P.vy -= 23 * dt; p.y += P.vy * dt; P.ground = false; if (p.y <= g) { p.y = g; if (P.vy < -5) { burst(p, 8, 0xffffff, 2, .4); music.puff(.25, 600); } P.vy = 0; P.ground = true; } }
   peter.pose = P.ground ? 'walk' : 'jump'; peter.root.rotation.y = P.face;
   const sp = Math.hypot(p.x - ox, p.z - oz) / Math.max(dt, .001); peter.update(dt, sp);
@@ -164,7 +175,7 @@ function throwBall() {
   const b = balls[bi++ % balls.length], from = new V3(pp0.x, pp0.y + 1.7, pp0.z), dir = new V3(Math.sin(P.face), 0, Math.cos(P.face)); let best = null, bs = .55;
   for (const c of [cat, wolf, grandfather, duck]) { if (!c.root.visible) continue; const d = new V3().subVectors(c.root.position, from), l = d.length(); d.y = 0; d.normalize(); const s = d.dot(dir); if (l < 26 && s > bs) { bs = s; best = c; } }
   b.position.copy(from); b.visible = true; b.life = 2.5;
-  if (best) { const to = best.root.position.clone(); to.y += .8; const l = to.distanceTo(from), T = l / 24; if (best === wolf && W.vel) to.addScaledVector(W.vel, T); b.v.subVectors(to, from).divideScalar(T); b.v.y += 7 * T; P.face = Math.atan2(b.v.x, b.v.z); } else b.v.set(dir.x * 20, 4.5, dir.z * 20);
+  if (best) { const to = best.root.position.clone(); to.y += .8; const l = to.distanceTo(from), T = l / 24; if (best === cat && chap.dodges(l)) { to.x += 2.8; music.run('clarinet', 79, [0, 4], .06); } if (best === wolf && W.vel) to.addScaledVector(W.vel, T); b.v.subVectors(to, from).divideScalar(T); b.v.y += 7 * T; P.face = Math.atan2(b.v.x, b.v.z); } else b.v.set(dir.x * 20, 4.5, dir.z * 20);
   music.puff(.3, 2200, .12);
 }
 function updateBalls(dt) {
@@ -177,6 +188,8 @@ function updateBalls(dt) {
 }
 function onHit(c) {
   if (c === wolf && W.mode !== 'off') { W.stun = 3.4; wolf.pose = 'dizzy'; music.run('french_horn', 48, [6, 3, 0], .12, .5); }
+  if (c === cat && G.phase === 'cat') return chap.shoo();
+  if (c === grandfather && chap.N.on) return chap.wake();
   if (c === cat) { music.run('clarinet', 72, [12, 11, 9, 6, 3], .05); cat.flee = 3; if (!G.met.catHit) { G.met.catHit = 1; if (!talk.active) say([['Cat', 'My fur! I had only just arranged it!']]); } }
   if (c === grandfather) { music.call('Grandfather'); if (!talk.active) say([['Grandfather', G.phase === 'dusk' ? 'Not me, boy! The WOLF!' : 'Mmf… snowing indoors again…']]); }
   if (c === duck) { duck.flap = 1; setTimeout(() => duck.flap = 0, 900); music.call('Duck'); }
@@ -185,7 +198,7 @@ function onHit(c) {
 // ---------- golden notes ----------
 function takeNotes(p, r, t) {
   for (const n of world.notes) {
-    if (n.got) continue; const o = n.obj, d = Math.abs(o.position.z - p.z); o.visible = d < 190; if (!o.visible) continue;
+    if (n.got || n.off) continue; const o = n.obj, d = Math.abs(o.position.z - p.z); o.visible = d < 190; if (!o.visible) continue;
     o.rotation.y = t * 2 + o.position.z; o.position.y = n.y + Math.sin(t * 2.4 + o.position.x) * .12;
     if (d < r && Math.hypot(o.position.x - p.x, (o.position.y - p.y - .8) * .7, o.position.z - p.z) < r) { n.got = true; o.visible = false; G.notes++; if (G.phase === 'sled') S.notes++; if (t - G.chimeT > 2) G.chimeN = 0; G.chimeT = t; music.chime(G.chimeN++); burst(o.position, 7, C.gold, 2.4, .6, 3); hud.count(G.notes); }
   }
@@ -241,18 +254,17 @@ function rideSled(dt) {
 }
 function finishSled() {
   music.slide(0, false); G.bestRun = Math.max(G.bestRun, S.notes); const share = S.notes / sledNotes, medal = share > .8 ? 'Gold' : share > .5 ? 'Silver' : 'Bronze', s = S.time.toFixed(1), free = G.free;
-  modal.show({ title: 'What a ride!', html: `<p>${medal === 'Gold' ? 'Sasha is very nearly speechless.' : medal === 'Silver' ? 'The whole string section is on its feet.' : 'You made it down in one piece, and so did the sled.'}</p><div class="stats"><div><b>${S.notes}/${sledNotes}</b>golden notes</div><div><b>${s} s</b>down the hill</div><div><b>${medal}</b>sleigh bell</div></div>`, buttons: [[free ? 'Back to the valley' : 'Go on', () => free ? roam() : startDusk()], ['Ride again', () => start('sled')]] });
+  modal.show({ title: 'What a ride!', html: `<p>${medal === 'Gold' ? 'Sasha is very nearly speechless.' : medal === 'Silver' ? 'The whole string section is on its feet.' : 'You made it down in one piece, and so did the sled.'}</p><div class="stats"><div><b>${S.notes}/${sledNotes}</b>golden notes</div><div><b>${s} s</b>down the hill</div><div><b>${medal}</b>sleigh bell</div></div>`, buttons: [[free ? 'Back to the valley' : 'Go on', () => free ? roam() : startIce()], ['Ride again', () => start('sled')]] });
 }
 
 // ---------- the wolf comes ----------
-function startDusk() {
+function startDusk(fromIce) {
   G.phase = 'dusk'; env.to = 'dusk'; for (const id of ['#speed', '#track']) hud.show(id, false); peter.pose = 'walk'; peter.root.rotation.set(0, 0, 0); peter.wind = undefined; peter.rope.visible = true; hutRope.visible = false; gate(true);
-  at(peter, -30, -20, 1.2); P.face = cam.yaw = 1.2; P.vx = P.vz = 0; P.stun = 0; sled.position.set(-34, heightAt(-34, -23), -23); sled.rotation.set(0, .9, 0); sled.visible = true;
-  wolf.root.visible = true; wolf.pose = 'walk'; W.mode = 'prowl'; W.stun = 0; W.ang = 0; at(wolf, treePos.x, treePos.z - 10, 0); at(grandfather, 4, 25.5, Math.PI); grandfather.pose = 'walk';
-  cat.root.position.set(treePos.x + 1.1, treePos.y + 8.1, treePos.z + 1.5); cat.root.rotation.set(0, Math.PI, 0); cat.pose = 'sit'; for (const h of hunters) h.root.visible = false;
-  duck.root.position.set(PLACES.pond.x - 6, world.waterY - .12, PLACES.pond.z + 4);
-  music.play('wolf'); music.howl(); hud.card('The Wolf Comes', 'Something is out of the forest'); goal('The Wolf Comes', 'Get past the wolf and climb the big tree', { ...PLACES.tree, up: 14 });
-  say([['Sasha', 'The wolf is out! He’s circling the big tree, and the cat is stuck at the top!'], ['Cat', 'I am not stuck. I am supervising. Do hurry, though.'], ['Peter', 'We’ve got a rope. And we’ve got snowballs. Come on, Sasha!']]);
+  chap.stop(); world.ice.show(true); P.stun = 0; if (!fromIce) { at(peter, -30, -20, 1.2); P.face = cam.yaw = 1.2; P.vx = P.vz = 0; } sled.position.set(-34, heightAt(-34, -23), -23); sled.rotation.set(0, .9, 0); sled.visible = true;
+  wolf.root.visible = true; wolf.pose = 'walk'; W.mode = 'prowl'; W.stun = 0; W.ang = 0; if (fromIce) { at(wolf, 60, -26, -1.5); W.face = -1.5; } else at(wolf, treePos.x, treePos.z - 10, 0); at(grandfather, 4, 25.5, Math.PI); grandfather.pose = 'walk';
+  G.met.treed = 1; chap.treeCat(); chap.hideDuck(); for (const h of hunters) h.root.visible = false;
+  music.play('wolf'); music.howl(); hud.card('The Wolf Comes', fromIce ? 'Wet, cross, and circling the tree' : 'Something is out of the forest'); goal('The Wolf Comes', 'Get past the wolf and climb the big tree', { ...PLACES.tree, up: 14 });
+  say([['Sasha', fromIce ? 'He’s circling the tree. If we could only get above him…' : 'The wolf is out! He’s circling the big tree, and the cat is stuck at the top!'], ['Cat', 'I am not stuck. I am supervising. Do hurry, though.'], ['Peter', 'We’ve got a rope. And we’ve got snowballs. Come on, Sasha!']]);
 }
 function wolfAI(dt) {
   const w = wolf.root.position, p = pp0, ox = w.x, oz = w.z; let speed = 0, tx, tz;
@@ -260,7 +272,7 @@ function wolfAI(dt) {
   else {
     const d = Math.hypot(p.x - w.x, p.z - w.z), home = Math.hypot(p.x - treePos.x, p.z - treePos.z), chase = d < 15 && home < 27 && P.stun <= 0 && P.safe <= 0;
     if (chase) { if (W.mode !== 'chase') { W.mode = 'chase'; music.run('french_horn', 48, [0, 1, 6], .12, .8); } tx = p.x; tz = p.z; speed = 7; }
-    else { W.mode = 'prowl'; const a = Math.atan2(w.x - treePos.x, w.z - treePos.z) + .45; tx = treePos.x + Math.sin(a) * 9.5; tz = treePos.z + Math.cos(a) * 9.5; speed = 4; }
+    else { W.mode = 'prowl'; const a = Math.atan2(w.x - treePos.x, w.z - treePos.z) + .45; tx = treePos.x + Math.sin(a) * 9.5; tz = treePos.z + Math.cos(a) * 9.5; speed = Math.hypot(w.x - treePos.x, w.z - treePos.z) > 14 ? 9 : 4; }
     W.face += clamp(wrap(Math.atan2(tx - w.x, tz - w.z) - W.face), -3.6 * dt, 3.6 * dt); w.x += Math.sin(W.face) * speed * dt; w.z += Math.cos(W.face) * speed * dt; world.collide(w, .9);
     if (chase && d < 1.9) { P.stun = 1.3; P.safe = 3.2; G.tumbles++; const k = 9 / Math.max(.1, d); P.vx = (p.x - w.x) * k; P.vz = (p.z - w.z) * k; loseNotes(2); burst(p, 34, 0xffffff, 5, .8); music.bump(); cam.shake = .4; if (!talk.active) say([['Sasha', ['Up you get! A snowball makes him dizzy. Press F!', 'Throw first, then run for the trunk!', 'He turns slowly. Go round him!'][(G.tumbles - 1) % 3]]]); }
   }
@@ -271,8 +283,8 @@ function wolfAI(dt) {
 const ROUNDS = [{ v: .98, half: .42, text: 'Drop the loop over his tail' }, { v: 1.22, half: .36, text: 'Pull the loop snug' }, { v: 1.46, half: .32, text: 'Throw the rope round the branch' }];
 function startCapture() {
   G.phase = 'capture'; env.to = 'night'; talk.clear(); hud.prompt(''); peter.rope.visible = false; hutRope.visible = false; gate(true); W.mode = 'circle'; W.stun = 0; wolf.root.visible = true; wolf.pose = 'walk'; sled.visible = true; if (sled.position.z < -60) { sled.position.set(-34, heightAt(-34, -23), -23); sled.rotation.set(0, .9, 0); }
-  Object.assign(K, { round: 0, theta: Math.PI * .8, misses: 0, help: 3, slow: 0, cool: 1.5, hoist: 0, drop: 0, won: false }); G.time = 0; pp0.copy(seat); pp0.y += .3; peter.root.rotation.set(0, Math.PI, 0); peter.pose = 'sit'; P.vx = P.vz = 0; P.stun = 0;
-  at(grandfather, 14, 24.6, 2.2); cat.root.position.set(treePos.x + 1.1, treePos.y + 8.1, treePos.z + 1.5); cat.root.rotation.set(0, Math.PI, 0); cat.pose = 'sit'; duck.root.position.set(PLACES.pond.x - 6, world.waterY - .12, PLACES.pond.z + 4);
+  world.ice.show(true); Object.assign(K, { round: 0, theta: Math.PI * .8, misses: 0, help: 3, slow: 0, cool: 1.5, hoist: 0, drop: 0, won: false }); G.time = 0; pp0.copy(seat); pp0.y += .3; peter.root.rotation.set(0, Math.PI, 0); peter.pose = 'sit'; P.vx = P.vz = 0; P.stun = 0;
+  at(grandfather, 14, 24.6, 2.2); G.met.treed = 1; chap.treeCat(); chap.hideDuck();
   for (const h of hunters) h.root.visible = false; hud.show('#dial', true); music.layer('tie1', 0); music.layer('tie2', 0); music.play('capture'); hud.card('Catching the Wolf', input.touch ? 'Tap Jump when his tail crosses the gold' : 'Press Space when his tail crosses the gold'); goal('Catching the Wolf', ROUNDS[0].text, null);
   say([['Peter', 'Sasha, fly round his nose. Keep him running!'], ['Sasha', input.touch ? 'If he’s too quick, tap Throw and I’ll make him dizzy!' : 'If he’s too quick, press F and I’ll make him dizzy!']]);
 }
@@ -307,44 +319,53 @@ function tailPos() { wolf.root.updateWorldMatrix(true, true); return wolf.tail.l
 function startHunters() {
   G.phase = 'hunters'; env.to = 'gold'; music.play('parade'); hud.card('Caught!', 'Peter and Sasha have caught the wolf'); goal('The Hunters', 'The hunters are coming out of the forest', null);
   hunters.forEach((h, i) => { h.root.visible = true; at(h, 24 + i * 5, -44 - i * 3, 0); h.pose = 'walk'; }); G.arrive = 0;
-  say([['Wolf', '…Let us never speak of this.'], ['Hunters', 'Halt! We’ve tracked that wolf for three days!'], ['Peter', 'You can stop. Sasha and I have already caught him. Nobody needs to hurt him.'], ['Hunters', 'Caught? By a boy and a bird?'], ['Grandfather', 'By MY grandson! I always said he should go out more.']], () => modal.show({ title: 'Where should the wolf go?', html: '<p>He’s wet, embarrassed, and rather thin. Everybody looks at Peter.</p>', buttons: [['Lead him to the zoo', () => startParade('zoo')], ['Walk him home to the deep forest', () => startParade('home')]] }));
+  say([['Wolf', '…Let us never speak of this.'], ['Hunters', 'Halt! We’ve tracked that wolf for three days!'], ['Peter', 'You can stop. Sasha and I have already caught him. Nobody needs to hurt him.'], ['Hunters', 'Caught? By a boy and a bird?'], ['Grandfather', 'By MY grandson! I always said he should go out more.']], () => modal.show({ title: 'Where should the wolf go?', html: '<p>He’s wet, embarrassed, and rather thin. Everybody looks at Peter.</p>', buttons: [...(chap.allClues() ? [['Give him back his horn', giveHorn]] : []), ['Lead him to the zoo', () => startParade('zoo')], ['Walk him home to the deep forest', () => startParade('home')]] }));
+}
+/** The hidden ending: Peter has found every clue and knows why the wolf really came. */
+function giveHorn() {
+  wolf.horn.visible = true; burst(wolf.root.position, 40, C.gold, 5, 1.4, 4); music.run('french_horn', 55, [0, 4, 7, 12], .3, .8);
+  say([['Peter', 'This is yours, isn’t it? You left it in the hollow log.'], ['Wolf', '…I only wanted to hear the music. When I come closer, everybody screams.'], ['Hunters', 'Second horn, are you? We’ve been short of a second horn for YEARS.'], ['Grandfather', 'Hrrmph. Rehearsal is on Thursdays. Wipe your paws.']], () => startParade('band'));
 }
 function startParade(ending) {
   G.phase = 'parade'; G.ending = ending; G.free = true; talk.clear(); const path = [[30, -9], [20, -14], [8, -10], [1, 3], [-8, 12], [-20, 8], [-30, -6], [-28, -22], [-12, -30], [6, -24], [22, -26], [40, -28], [52, -36]].map(([x, z]) => new V3(x, 0, z)); parade = { c: new THREE.CatmullRomCurve3(path), s: 24, t: 0 }; parade.len = parade.c.getLength(); parade.list = [[peter, 0], [wolf, 4.2], [hunters[0], 8], [hunters[1], 10.2], [hunters[2], 12.4], [grandfather, 15], [cat, 17.6], [duck, 19.6]];
-  for (const [c] of parade.list) { c.pose = 'walk'; c.root.visible = true; c.root.rotation.set(0, 0, 0); } ropes[1].visible = loop.visible = spot.visible = false; peter.rope.visible = false; music.play('parade'); hud.card('The Grand Parade', ending === 'zoo' ? 'All the way to the zoo' : 'All the way home'); goal('The Grand Parade', 'The full orchestra is playing for you', null);
-  say([['Duck', 'I should like it noted that I was very nearly involved.'], ['Cat', 'I supervised.'], ['Sasha', 'And I flew round his nose! Me!'], ['Grandfather', 'All very well. But what if Peter had not caught the wolf? What then?'], ending === 'zoo' ? ['Wolf', 'They say the zoo has a warm den. And supper. Hm.'] : ['Wolf', 'Home… You are a strange boy. Thank you.']]);
+  if (ending === 'band') music.layer('horn', 1); for (const [c] of parade.list) { c.pose = 'walk'; c.root.visible = true; c.root.rotation.set(0, 0, 0); } ropes[1].visible = loop.visible = spot.visible = false; peter.rope.visible = false; music.play('parade'); hud.card('The Grand Parade', { zoo: 'All the way to the zoo', home: 'All the way home', band: 'With Mr Wolf on second horn' }[ending]); goal('The Grand Parade', 'The full orchestra is playing for you', null);
+  say([['Duck', 'I was carried across the ice, you know. Very bravely, on my part.'], ['Cat', 'I supervised.'], ['Sasha', 'And I flew round his nose! Me!'], ['Grandfather', 'All very well. But what if Peter had not caught the wolf? What then?'], { zoo: ['Wolf', 'They say the zoo has a warm den. And supper. Hm.'], home: ['Wolf', 'Home… You are a strange boy. Thank you.'], band: ['Wolf', 'Shh. This is my bit.'] }[ending]]);
 }
 function runParade(dt) {
   parade.t += dt; parade.s += 3.5 * dt; for (const [c, off] of parade.list) { const u = clamp((parade.s - off) / parade.len, 0, 1), q = parade.c.getPointAt(u), g = parade.c.getTangentAt(u); at(c, q.x, q.z, Math.atan2(g.x, g.z)); c.update(dt, u < 1 ? 3.5 : 0); }
-  stretch(ropes[0], new V3(pp0.x, pp0.y + 1.1, pp0.z), wolf.head.getWorldPosition(new V3()).add(new V3(0, -.4, 0))); fly(new V3(pp0.x + Math.sin(G.t * 2) * 2, pp0.y + 3.2, pp0.z + Math.cos(G.t * 2) * 2), dt, 5); if (Math.random() < dt * 5) burst(new V3(pp0.x + rand(-9, 9), pp0.y + 7, pp0.z + rand(-9, 9)), 5, [C.gold, C.red, 0xffffff, 0x2f8f86][Math.random() * 4 | 0], 1.5, 2.2, 2);
+  if (G.ending === 'band') ropes[0].visible = false; else stretch(ropes[0], new V3(pp0.x, pp0.y + 1.1, pp0.z), wolf.head.getWorldPosition(new V3()).add(new V3(0, -.4, 0))); fly(new V3(pp0.x + Math.sin(G.t * 2) * 2, pp0.y + 3.2, pp0.z + Math.cos(G.t * 2) * 2), dt, 5); if (Math.random() < dt * 5) burst(new V3(pp0.x + rand(-9, 9), pp0.y + 7, pp0.z + rand(-9, 9)), 5, [C.gold, C.red, 0xffffff, 0x2f8f86][Math.random() * 4 | 0], 1.5, 2.2, 2);
   hud.prompt(parade.t > 6 && !talk.active ? 'Skip the parade' : ''); if (parade.s >= parade.len || (parade.t > 6 && !talk.active && input.hit('act'))) finale();
 }
 function finale() {
   G.phase = 'end'; talk.clear(); hud.prompt(''); ropes[0].visible = false; music.run('trumpet', 67, [0, 4, 7, 12], .14);
-  modal.show({ title: 'Bravo, Peter!', html: `<p>${G.ending === 'zoo' ? 'The wolf has a warm den, regular suppers, and his own French horn on Sundays.' : 'The wolf trotted into the trees and looked back once. Some nights you can hear his horns, a long way off, quite in tune.'}</p><div class="stats"><div><b>${G.notes}/${world.notes.length}</b>golden notes</div><div><b>${G.bestRun}/${sledNotes}</b>best sled run</div><div><b>${G.misses + G.tumbles}</b>bumps and misses</div></div>`, buttons: [['Keep exploring', roam], ['Play again', newGame]] });
+  modal.show({ title: 'Bravo, Peter!', html: `<p>${{ zoo: 'The wolf has a warm den and regular suppers, and on Sundays he can hear the band.', home: 'The wolf trotted into the trees and looked back once. Some nights you can hear him, a long way off, quite in tune.', band: 'The wolf never missed a rehearsal. He sits at the back, beside the drums, and nobody screams at all. You found the hidden ending!' }[G.ending]}</p>${G.ending === 'band' ? '' : `<p>You found ${G.clues.size} of 5 wolf clues. ${chap.allClues() ? 'You know what he really wanted…' : 'Find them all, and his story ends another way.'}</p>`}<div class="stats"><div><b>${G.notes}/${world.notes.length}</b>golden notes</div><div><b>${G.bestRun}/${sledNotes}</b>best sled run</div><div><b>${G.misses + G.tumbles}</b>bumps and misses</div></div>`, buttons: [['Keep exploring', roam], ['Play again', newGame]] });
 }
 function roam() {
-  start('meadow'); G.phase = 'free'; G.free = true; env.to = 'gold'; at(peter, 0, 10, Math.PI); P.face = cam.yaw = Math.PI; grandfather.pose = 'walk'; for (const l of ['bird', 'duck', 'cat', 'grandfather']) music.layer(l, 1); goal('The Valley', 'Find every golden note, or ride the hill again', PLACES.towBottom); camSnap();
+  G.met.treed = 0; chap.trail(true); start('meadow'); G.phase = 'free'; G.free = true; env.to = 'gold'; at(peter, 0, 10, Math.PI); P.face = cam.yaw = Math.PI; grandfather.pose = 'walk'; for (const l of ['bird', 'duck', 'cat', 'grandfather']) music.layer(l, 1); goal('The Valley', 'Find every golden note, or ride the hill again', PLACES.towBottom); camSnap();
 }
-function newGame() { Object.assign(G, { notes: 0, misses: 0, tumbles: 0, met: {}, ending: null, free: false, bestRun: 0 }); for (const n of world.notes) n.got = false; hud.count(0); start('garden'); }
+function newGame() { Object.assign(G, { notes: 0, misses: 0, tumbles: 0, met: {}, ending: null, free: false, bestRun: 0 }); for (const n of world.notes) { n.got = false; if (n.trail) { n.off = true; n.obj.visible = false; } } hud.count(0); start('garden'); }
 
 // ---------- everyone else ----------
 function fly(to, dt, k = 3) { const b = bird.root.position, ox = b.x, oz = b.z; b.lerp(to, damp(k, dt)); b.y += Math.sin(G.t * 5) * .012; const dx = b.x - ox, dz = b.z - oz; if (Math.hypot(dx, dz) > .004) bird.root.rotation.y += wrap(Math.atan2(dx, dz) - bird.root.rotation.y) * damp(8, dt); bird.update(dt, 5); }
 function others(dt) {
   const t = G.t, ph = G.phase;
   if (ph !== 'parade') {
-    if (grandfather.pose === 'sit') { grandfather.root.position.y = heightAt(4.2, 25.2) - .1; grandfather.update(dt * .5, 0); grandfather.head.rotation.x = .45 + Math.sin(t * 1.4) * .08; } else { grandfather.head.rotation.x = 0; grandfather.update(dt, 0); if (ph === 'garden' || ph === 'free') { const g = grandfather.root; g.rotation.y += wrap(Math.atan2(pp0.x - g.position.x, pp0.z - g.position.z) - g.rotation.y) * damp(4, dt); } }
-    if (ph === 'dusk' || ph === 'capture' || ph === 'hunters') { cat.update(dt, 0); duck.update(dt, .3); duck.root.position.y = world.waterY - .14 + Math.sin(t * 2) * .03; }
+    const treed = G.met.treed;
+    if (grandfather.pose === 'sit') { grandfather.root.position.y = heightAt(4.2, 25.2) - .1; grandfather.update(dt * .5, 0); const awake = chap.N.on && !chap.N.snore; grandfather.head.rotation.x = lerp(grandfather.head.rotation.x, awake ? -.2 : .45 + Math.sin(t * 1.4) * .08, damp(10, dt)); grandfather.head.rotation.y = awake ? Math.sin(t * 5) * .5 : 0; } else { grandfather.head.rotation.x = grandfather.head.rotation.y = 0; grandfather.update(dt, 0); if (ph === 'garden' || ph === 'free') { const g = grandfather.root; g.rotation.y += wrap(Math.atan2(pp0.x - g.position.x, pp0.z - g.position.z) - g.rotation.y) * damp(4, dt); } }
+    if (ph === 'dusk' || ph === 'capture' || ph === 'hunters') { cat.update(dt, 0); duck.update(dt, 0); }
+    else if (ph === 'ice') cat.update(dt, 0);
     else {
       const a = t * .16, d = duck.root; d.position.set(PLACES.pond.x + Math.sin(a) * 5, world.waterY - .14 + Math.sin(t * 2) * .03, PLACES.pond.z + Math.cos(a) * 5); d.rotation.set(0, a + Math.PI / 2, 0); duck.update(dt, .4);
+      if (treed) cat.update(dt, 0); else if (ph !== 'cat') {
       const c = cat.root, dx = c.position.x - pp0.x, dz = c.position.z - pp0.z, dd = Math.hypot(dx, dz); cat.flee = Math.max(0, (cat.flee || 0) - dt); let v = 0, dir;
       if (dd < 4.5 || cat.flee > 0) { v = 9; dir = Math.atan2(dx, dz) + Math.sin(t * 3) * .5; if (c.position.z < -30 || Math.abs(c.position.x) > 48 || c.position.z > 19) dir = Math.atan2(-6 - c.position.x, -4 - c.position.z); } else if (Math.hypot(c.position.x + 8, c.position.z + 2) > 17) { v = 3; dir = Math.atan2(-8 - c.position.x, -2 - c.position.z); } else if (Math.sin(t * .4) > .1) { v = 1.8; dir = c.rotation.y + Math.sin(t * .7) * .6 * dt * 4; }
       cat.pose = v ? 'walk' : 'sit'; if (v) { c.rotation.y += wrap(dir - c.rotation.y) * damp(6, dt); c.position.x += Math.sin(c.rotation.y) * v * dt; c.position.z += Math.cos(c.rotation.y) * v * dt; world.collide(c.position, .4); } c.position.y = heightAt(c.position.x, c.position.z); cat.update(dt, v);
+      }
     }
   }
   if (ph === 'hunters') hunters.forEach((h, i) => { const tx = 25 + i * 4.6, tz = -10 - (i % 2) * 1.5, g = h.root.position, d = Math.hypot(tx - g.x, tz - g.z), v = d > .3 ? 5 : 0; if (v) at(h, g.x + (tx - g.x) / d * v * dt, g.z + (tz - g.z) / d * v * dt, Math.atan2(tx - g.x, tz - g.z)); else h.root.rotation.y += wrap(0 - h.root.rotation.y) * damp(5, dt); h.update(dt, v); });
   if (ph === 'hunters') { peter.pose = 'sit'; peter.update(dt, 0); wolf.wriggle = .3; wolf.update(dt, 0); stretch(ropes[0], tip, tailPos()); }
-  if (['garden', 'meadow', 'top', 'free', 'tow', 'title', 'dusk'].includes(ph)) { const side = P.face + 1.15 + Math.sin(t * .5) * .4; fly(ph === 'title' ? new V3(Math.sin(t * .5) * 7, 6 + Math.sin(t), 28 + Math.cos(t * .5) * 6) : new V3(pp0.x + Math.sin(side) * 1.9, pp0.y + 2.7 + Math.sin(t * 2.2) * .2, pp0.z + Math.cos(side) * 1.9), dt, 4); }
+  if (['garden', 'meadow', 'top', 'free', 'tow', 'title', 'dusk', 'ice'].includes(ph)) { const side = P.face + 1.15 + Math.sin(t * .5) * .4; fly(ph === 'title' ? new V3(Math.sin(t * .5) * 7, 6 + Math.sin(t), 28 + Math.cos(t * .5) * 6) : new V3(pp0.x + Math.sin(side) * 1.9, pp0.y + 2.7 + Math.sin(t * 2.2) * .2, pp0.z + Math.cos(side) * 1.9), dt, 4); }
   if (ph === 'capture' || ph === 'hunters') { const w = wolf.root.position, f = wolf.root.rotation.y, near = K.slow > 0 ? 1.7 : 2.8; fly(new V3(w.x + Math.sin(f) * near + Math.sin(t * 7) * .8, w.y + 2.2 + Math.sin(t * 5) * .4, w.z + Math.cos(f) * near + Math.cos(t * 7) * .8), dt, 7); }
   const g = world.gate; g.open = lerp(g.open, g.want || 0, damp(4, dt)); g.obj.rotation.y = g.open * 1.75;
 }
@@ -368,7 +389,7 @@ function aimCamera(dt) {
 }
 const proj = new V3();
 function pointer() {
-  const show = goalAt && ['garden', 'meadow', 'top', 'dusk', 'free'].includes(G.phase); marker.visible = !!show; if (!show) return hud.arrow(0, 0, 0, 0, false);
+  const show = goalAt && WALK.includes(G.phase); marker.visible = !!show; if (!show) return hud.arrow(0, 0, 0, 0, false);
   marker.position.copy(goalAt); marker.position.y += Math.sin(G.t * 3) * .25; marker.rotation.y = G.t * 2; const d = Math.hypot(goalAt.x - pp0.x, goalAt.z - pp0.z); marker.scale.setScalar(clamp(d / 16, 1, 5));
   proj.copy(goalAt).project(camera); const behind = proj.z > 1, w = innerWidth / 2, h = innerHeight / 2; let x = proj.x * w, y = -proj.y * h; if (behind) { x = -x; y = Math.abs(y) + h; } const mx = w - 46, my = h - 120, off = behind || Math.abs(x) > mx || Math.abs(y) > my;
   if (off) { const s = Math.min(mx / Math.abs(x || 1), my / Math.abs(y || 1)); x *= s; y *= s; } hud.arrow(w + x, h + y - (off ? 0 : 44), off ? Math.atan2(x, -y) : Math.PI, d, d > 9);
@@ -379,9 +400,10 @@ function step(dt) {
   G.t += dt; talk.update(dt); const ph = G.phase;
   for (const f of world.anim) f(G.t);
   if (talk.active && ph !== 'capture' && input.hit('act')) talk.next();
-  if (['garden', 'meadow', 'top', 'dusk', 'free'].includes(ph)) {
-    walk(dt); if ((input.hit('throw') | input.hit('click')) && P.stun <= 0) throwBall(); input.hit('bird');
+  if (WALK.includes(ph)) {
+    walk(dt); chap.update(dt); if ((input.hit('throw') | input.hit('click')) && P.stun <= 0) throwBall(); input.hit('bird');
     const u = !talk.active && USE.find(o => o.when() && Math.hypot(pp0.x - o.x, pp0.z - o.z) < o.r); hud.prompt(u ? u.label : ''); if (u && input.hit('act')) { hud.prompt(''); u.go(); }
+    if (ph === 'meadow' && G.phase === 'meadow' && !G.met.treed && !talk.active && Math.hypot(pp0.x - PERCHES[0].x, pp0.z - PERCHES[0].z) < 13) chap.startCat();
     if (ph === 'meadow' && !talk.active) for (const c of CHATS) if (!G.met[c.id] && pp0.distanceTo(c.pos()) < c.r) { G.met[c.id] = 1; say(c.lines, c.then); break; }
     if (ph === 'dusk' && G.phase === 'dusk') wolfAI(dt);
     if (G.phase !== 'sled' && G.phase !== 'capture') takeNotes(pp0, 1.7, G.t);
@@ -405,9 +427,9 @@ function frame(now) {
 const KEYS = '<dl><dt><kbd>W A S D</kbd></dt><dd>walk and steer (arrow keys work too)</dd><dt><kbd>Space</kbd></dt><dd>jump, hop, drop the rope</dd><dt><kbd>E</kbd></dt><dd>talk, use, next line</dd><dt><kbd>F</kbd></dt><dd>throw a snowball, or call Sasha from the tree</dd><dt>Drag</dt><dd>look around. A gamepad works as well.</dd></dl>';
 function pause() {
   if (modal.open || G.phase === 'title') return; music.slide(0, false);
-  const m = modal.show({ title: 'Intermission', onEscape: () => { }, html: `${KEYS}<h3>Sound</h3><label>Orchestra<input id="vm" type="range" min="0" max="100" value="${music.volume * 100}"></label><label>Effects<input id="vs" type="range" min="0" max="100" value="${music.sfxVolume * 100}"></label><h3>Jump to</h3><div class="btns" id="jump" style="margin-top:0"></div><p class="small" style="margin:16px 0 0">Original score and story adaptation. Instruments: FluidR3 GM by Frank Wen (CC BY 3.0).</p>`, buttons: [['Back to the story']] });
-  m.querySelector('#vm').oninput = e => music.setVolume(e.target.value / 100); m.querySelector('#vs').oninput = e => music.setSfx(e.target.value / 100);
-  for (const [l, f] of [['Garden', newGame], ['Sled ride', () => start('sled')], ['The wolf', () => start('dusk')]]) { const b = document.createElement('button'); b.className = 'b'; b.textContent = l; b.onclick = () => { modal.close(); f(); }; m.querySelector('#jump').append(b); }
+  const m = modal.show({ title: 'Intermission', onEscape: () => { }, html: `<div class="two"><div>${KEYS}</div><div>${chap.notebook()}</div><div><h3>Sound</h3><label>Orchestra<input id="vm" type="range" min="0" max="100" value="${music.volume * 100}"></label><label>Effects<input id="vs" type="range" min="0" max="100" value="${music.sfxVolume * 100}"></label></div><div><h3>Jump to</h3><div class="btns" id="jump" style="margin-top:0"></div></div></div><p class="small" style="margin:16px 0 0">Original score and story adaptation. Instruments: FluidR3 GM by Frank Wen (CC BY 3.0).</p>`, buttons: [['Back to the story']] });
+  m.classList.add('wide'); m.querySelector('#vm').oninput = e => music.setVolume(e.target.value / 100); m.querySelector('#vs').oninput = e => music.setSfx(e.target.value / 100);
+  for (const [l, f] of [['Garden', newGame], ['The cat', () => start('cat')], ['Sled ride', () => start('sled')], ['The duck', () => start('ice')], ['The wolf', () => start('dusk')]]) { const b = document.createElement('button'); b.className = 'b'; b.textContent = l; b.onclick = () => { modal.close(); f(); }; m.querySelector('#jump').append(b); }
 }
 setupInput($('#c'), { onPause: pause });
 document.addEventListener('visibilitychange', () => { music.pause(document.hidden); if (document.hidden) pause(); });
@@ -415,4 +437,4 @@ $('#play').onclick = () => { $('#title').hidden = true; $('#hud').hidden = false
 at(peter, -3, 38, Math.PI + .5); at(grandfather, 3, 42, Math.PI); at(cat, 9, 28, 2); at(duck, 78, -8); wolf.root.visible = false; hunters.forEach(h => h.root.visible = false); parkSled(); camSnap(); updateEnv(1);
 requestAnimationFrame(t => { last = t; frame(t); });
 // hooks for tools/playtest.mjs
-window.__game = { G, P, S, K, W, tow: () => tow, start, input, modal, talk, music, cam, pos: pp0, sled, wolf, world, chutePoint, chuteX, heightAt, renderer, manual(v) { manual = v; }, step(n, dt = 1 / 60, each) { for (let i = 0; i < n; i++) { if (modal.open) return i; each?.(); step(dt); } return n; }, draw() { renderer.render(scene, camera); } };
+window.__game = { chap, cat, CLUES, G, P, S, K, W, tow: () => tow, start, input, modal, talk, music, cam, pos: pp0, sled, wolf, world, chutePoint, chuteX, heightAt, renderer, manual(v) { manual = v; }, step(n, dt = 1 / 60, each) { for (let i = 0; i < n; i++) { if (modal.open) return i; each?.(); step(dt); } return n; }, draw() { renderer.render(scene, camera); } };

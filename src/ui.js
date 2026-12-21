@@ -77,6 +77,8 @@ export const hud = {
   show(id, on) { $(id).hidden = !on; },
   sled(kmh, u) { $('#speed b').textContent = Math.round(kmh); $('#track i').style.top = `calc(${Math.min(100, u * 100)}% - 10px)`; },
   dial(theta, half, text) { const p = a => `${(44 * Math.sin(a)).toFixed(1)} ${(-44 * Math.cos(a)).toFixed(1)}`; $('#zone').setAttribute('d', `M${p(-half)}A44 44 0 0 1 ${p(half)}`); $('#wdot').setAttribute('transform', `rotate(${theta * 57.2958})`); if ($('#dialT').textContent !== text) $('#dialT').textContent = text; },
+  /** Pill at the top of the screen: what to do right now, with an optional bar. */
+  hush(text, tone = '', bar = -1) { const h = $('#hush'); h.hidden = !text; if (!text) return; h.className = tone; if (h.children[0].textContent !== text) h.children[0].textContent = text; h.children[1].hidden = bar < 0; if (bar >= 0) h.children[1].firstElementChild.style.width = bar * 100 + '%'; },
   hoist(v) { $('#hoist i').style.width = v * 100 + '%'; },
   arrow(sx, sy, rot, dist, show) { const a = $('#arrow'); a.hidden = !show; if (!show) return; a.style.transform = `translate(${sx - 22}px,${sy - 26}px)`; a.children[0].style.transform = `rotate(${rot}rad)`; a.children[1].textContent = Math.round(dist) + ' m'; },
 };

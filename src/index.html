@@ -34,6 +34,9 @@ kbd{font:700 16px "Alegreya Sans",sans-serif;background:var(--gold);color:var(--
 #track{position:absolute;right:30px;top:90px;bottom:150px;width:8px;border-radius:4px;background:#12362d99}#track i{position:absolute;left:-6px;width:20px;height:20px;border-radius:50%;background:var(--red);border:3px solid var(--cream)}
 #dial{position:absolute;left:24px;bottom:28px;width:min(210px,40vw);background:var(--pine);border-radius:16px;padding:12px;text-align:center;font-weight:700;box-shadow:0 6px 24px #0b1f1a66}#dial svg{width:100%;display:block}#dial div{line-height:1.2;font-size:16px}
 #hoist{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:min(420px,80vw);text-align:center;font:400 28px "Yeseva One",serif;text-shadow:0 2px 12px #0b1f1a}#hoist div{height:24px;border-radius:12px;background:var(--pine);overflow:hidden;margin-top:8px;border:3px solid var(--cream)}#hoist i{display:block;height:100%;width:0;background:var(--gold)}
+#hush{position:absolute;left:50%;top:104px;transform:translateX(-50%);background:var(--pine);border-radius:26px;padding:9px 26px 10px;min-width:230px;text-align:center;font:400 24px "Yeseva One",serif;white-space:nowrap;box-shadow:0 4px 18px #0b1f1a66}#hush:not([hidden])~#card{top:27%}#hush.stop{background:var(--red)}#hush.go{background:var(--pine2)}#hush div{height:10px;border-radius:5px;background:#0b231c;margin:7px 0 3px;overflow:hidden}#hush div i{display:block;height:100%;background:var(--gold)}
+.modal.wide{width:min(860px,100%)}.two{display:grid;grid-template-columns:1fr 1fr;gap:18px 36px}.two h3:first-child{margin-top:0}
+.clues{list-style:none;padding:0;margin:0;font-size:17px}.clues li{padding:3px 0}.clues li.no{color:#6b7a74}
 #shade{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#0b231ca6;overflow:auto;touch-action:auto}
 .modal{width:min(540px,100%);background:var(--cream);color:var(--ink);border-radius:18px;padding:30px 32px 28px;box-shadow:0 24px 80px #0008;border-top:10px solid var(--red)}
 .modal h2{font-size:36px;margin-bottom:10px}.modal p{margin:0 0 14px}
@@ -51,6 +54,7 @@ label{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:12px;ma
 #stick{position:absolute;left:26px;bottom:30px;width:132px;height:132px;border-radius:50%;background:#12362d66;border:3px solid #fbf5e899;pointer-events:auto}#stick i{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:var(--cream)}
 #pads{position:absolute;right:18px;bottom:26px;display:grid;grid-template-columns:repeat(2,76px);gap:10px;pointer-events:auto}#pads button{height:76px;border-radius:50%;border:3px solid var(--cream);background:var(--pine);color:var(--cream);font:700 16px "Alegreya Sans",sans-serif}#pads button:last-child{grid-column:2;background:var(--red)}
 body.touch #speed{bottom:210px}body.touch #dial{bottom:auto;top:110px;width:150px}body.touch #talk{bottom:206px;font-size:18px}body.touch #prompt{bottom:44%}
+@media(max-width:760px){.two{grid-template-columns:1fr}.two div+div h3:first-child{margin-top:18px}}
 @media(max-width:600px){#goal{font-size:16px;left:12px;top:12px}#tally{right:64px;top:12px}#menu{right:12px;top:12px}.modal{padding:22px 20px}.stats b{font-size:24px}.modal h2{font-size:29px}}
 @media(prefers-reduced-motion:reduce){#tally.pop{animation:none}#card{transition:none}}
 </style>
@@ -65,6 +69,7 @@ body.touch #speed{bottom:210px}body.touch #dial{bottom:auto;top:110px;width:150p
   <div id="speed" hidden><b>0</b>km/h</div><div id="track" hidden><i></i></div>
   <div id="dial" hidden><svg viewBox="-60 -60 120 120"><circle r="44" fill="none" stroke="#2f6b54" stroke-width="12"/><g transform="rotate(180)"><path id="zone" fill="none" stroke="#e8b13c" stroke-width="14"/><circle r="9" fill="#6a4a34"/><g id="wdot"><circle cy="-44" r="9" fill="#c3c9c8" stroke="#1d2b27" stroke-width="2.5"/></g></g></svg><div id="dialT"></div></div>
   <div id="hoist" hidden>Pull!<div><i></i></div></div>
+  <div id="hush" hidden role="status"><span></span><div hidden><i></i></div></div>
   <div id="prompt" hidden><kbd>E</kbd><span></span></div>
   <div id="card" aria-live="polite"><h2></h2><p></p></div>
   <div id="talk" hidden aria-live="polite"><header><b></b><span></span></header><div></div><footer></footer></div>

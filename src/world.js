@@ -11,6 +11,10 @@ export const PLACES = {
   cottage: { x: 0, z: 50 }, gate: { x: 0, z: 22 }, tree: { x: 30, z: 4 }, pond: { x: 78, z: -8, r: 21 },
   towBottom: { x: 8, z: -52 }, towTop: { x: 8, z: -704 }, hut: { x: -26, z: -716 }, sled: { x: -45, z: -700 },
 };
+/** Bird tables where Sasha perches, the cat's getaway route, and the five wolf clues. */
+export const PERCHES = [{ x: -16, z: -6 }, { x: 14, z: -24 }, { x: -12, z: -32 }];
+export const CAT_RUN = [[-16, -32], [-31, -18], [-37, 0], [-22, 12], [-4, 5], [8, -11], [24, -21], [44, -15], [46, 8], [36, 14], [30, 5.8]];
+export const CLUES = [{ id: 'fur', x: 17.2, z: 44 }, { id: 'dance', x: -26, z: -12 }, { id: 'mouthpiece', x: -62, z: -714 }, { id: 'music', x: 58, z: 19 }, { id: 'horn', x: -50, z: 6 }];
 export const HILL = { top: -690, bottom: -50 };
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -184,7 +188,9 @@ export function buildWorld(scene) {
   buildCottage(scene, world, R);
   buildTree(scene, world, R);
   buildPond(scene, world, R);
+  buildIce(scene, world);
   buildHill(scene, world, R);
+  buildMeadow(scene, world);
   buildNotes(scene, world);
 
   // spatial hash for tree collisions
@@ -307,13 +313,71 @@ function buildPond(scene, world, R) {
   const water = new THREE.Mesh(new THREE.CircleGeometry(8.7, 32).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: C.water, roughness: .12, metalness: .25 }));
   water.position.set(x, y - .14, z); scene.add(water);
   world.pondY = y; world.waterY = y - .14;
-  const g = [];
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + R() * .2, d = 8.6 + R() * 1.1; g.push(tint(new THREE.CylinderGeometry(.7 + R() * .6, .9 + R() * .5, .3, 6).translate(Math.cos(a) * d, .08, Math.sin(a) * d), 0xe6f4f7)); }
+  const g = [], f = [];
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + R() * .2, d = 8.6 + R() * 1.1; f.push(tint(new THREE.CylinderGeometry(.7 + R() * .6, .9 + R() * .5, .3, 6).translate(Math.cos(a) * d, .08, Math.sin(a) * d), 0xe6f4f7)); }
   for (let i = 0; i < 46; i++) {
     const a = 1.1 + R() * 2.4, d = r + 1.5 + R() * 3, px = Math.cos(a) * d, pz = Math.sin(a) * d, h = 1.5 + R() * 1.2;
     g.push(cyl(.03, .05, h, 4, px, h / 2, pz, 0xb79a5b), cyl(.09, .09, .42, 6, px, h, pz, 0x6d4526));
   }
-  const m = merged(g); m.position.set(x, y, z); scene.add(m);
+  const m = merged(g), fm = merged(f); m.position.set(x, y, z); fm.position.set(x, y, z); scene.add(m, fm);
+  world.calmPond = [ice, water, fm];
+}
+
+/** The pond at dusk: a raft of hexagonal floes. White ones hold, blue ones crack, and some are missing. */
+function buildIce(scene, world) {
+  const { x: cx, z: cz, r } = PLACES.pond, R = rng(41), SIZE = 2.15, tiles = [], y = world.pondY;
+  for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) {
+    const x = (i + (j & 1) / 2) * SIZE * Math.sqrt(3), z = j * SIZE * 1.5, d = Math.hypot(x, z); if (d > r) continue;
+    const near = tiles.filter(t => Math.hypot(t.x - cx - x, t.z - cz - z) < 4), k = R();
+    const kind = d < 1 || d > 18.6 ? 'thick' : k < .27 && d > 4.5 && !near.some(t => t.kind === 'gap') ? 'gap' : k > .84 && !near.some(t => t.kind === 'thick') ? 'thick' : 'thin';
+    tiles.push({ x: cx + x, z: cz + z, kind, state: 0, t: 0, sink: 0, rot: (R() * 6 | 0) * Math.PI / 3 });
+  }
+  const list = tiles.filter(t => t.kind !== 'gap'), im = new THREE.InstancedMesh(new THREE.CylinderGeometry(SIZE, SIZE * .94, .34, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .3, metalness: .05, flatShading: true }), list.length);
+  const lines = []; for (let i = 0; i < 5; i++) { const a = i * 1.257 + .3; let px = 0, pz = 0, b = a; for (let k = 0; k < 3; k++) { const l = .62, qx = px + Math.sin(b) * l, qz = pz + Math.cos(b) * l; lines.push(new THREE.BoxGeometry(.07, .03, l + .05).rotateY(b).translate((px + qx) / 2, .185, (pz + qz) / 2)); px = qx; pz = qz; b = a + (k % 2 ? .5 : -.6); } }
+  const cr = new THREE.InstancedMesh(mergeGeometries(lines), new THREE.MeshStandardMaterial({ color: 0x1d5263, roughness: .8 }), list.length);
+  im.receiveShadow = true; im.frustumCulled = cr.frustumCulled = false;
+  const water = new THREE.Mesh(new THREE.CircleGeometry(r + 2.5, 44).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: C.water, roughness: .14, metalness: .25 })); water.position.set(cx, y - .26, cz); scene.add(im, cr, water);
+  const o = new THREE.Object3D(), col = new THREE.Color();
+  const draw = (t, i) => {
+    o.position.set(t.x, y - .17 - t.sink, t.z); o.rotation.set(t.sink * .25, t.rot, 0); o.scale.setScalar(t.state === 2 && t.sink > .8 ? .0001 : .955); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
+    if (!t.state) o.scale.setScalar(.0001); o.updateMatrix(); cr.setMatrixAt(i, o.matrix);
+    im.setColorAt(i, col.set(t.kind === 'thick' ? 0xf8fbfc : t.state ? 0x5aa9c4 : 0x7cc6de)); im.instanceMatrix.needsUpdate = cr.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
+  };
+  world.ice = {
+    tiles, broken: false,
+    show(broken) { this.broken = broken; for (const m of world.calmPond) m.visible = !broken; im.visible = cr.visible = water.visible = broken; },
+    reset() { for (const t of tiles) { t.state = t.t = t.sink = 0; } list.forEach(draw); },
+    /** The floe that would hold somebody standing here, if there is one. */
+    at(x, z) { let best = null, bd = 2.45; for (const t of list) if (t.state < 2) { const d = Math.hypot(t.x - x, t.z - z); if (d < bd) { bd = d; best = t; } } return best; },
+    crack(t, delay) { if (t.state) return false; t.state = 1; t.t = delay; draw(t, list.indexOf(t)); return true; },
+    update(dt, onSink) {
+      list.forEach((t, i) => {
+        if (!t.state) return; t.t -= dt;
+        if (t.state === 1) { t.sink = .03 + Math.max(0, .35 - t.t) * .2; if (t.t <= 0) { t.state = 2; t.t = 5; onSink?.(t); } }
+        else if (t.t > 0) t.sink = Math.min(1, t.sink + dt * 1.6); else { t.sink -= dt * 2; if (t.sink <= 0) t.state = t.sink = 0; }
+        draw(t, i);
+      });
+    },
+  };
+  world.ice.reset(); world.ice.show(false);
+}
+
+/** Bird tables for the cat chase, and the clues the wolf has left behind. */
+function buildMeadow(scene, world) {
+  const g = [];
+  for (const { x, z } of PERCHES) { const y = heightAt(x, z); g.push(cyl(.1, .14, 2.5, 7, x, y + 1.2, z, C.wood), box(1.5, .12, 1.5, x, y + 2.45, z, C.red), box(1.2, .1, 1.2, x, y + 2.54, z, C.snow)); world.colliders.push({ x, z, r: .3 }); }
+  const [fur, dance, mouth, music, horn] = CLUES, h = c => heightAt(c.x, c.z);
+  for (let i = 0; i < 6; i++) g.push(tint(new THREE.ConeGeometry(.07, .42, 5).rotateZ(-1.2 + i * .45).rotateY(i).translate(18.75, 1.05 + (i % 3) * .06, fur.z + (i - 3) * .06), 0x5d676d));
+  // prints that walk up, turn round and round, and walk off again
+  const paw = (x, z, a) => { const y = heightAt(x, z) + .03, dot = (dx, dz, r) => g.push(tint(new THREE.CylinderGeometry(r, r, .04, 8).translate(x + dx * Math.cos(a) + dz * Math.sin(a), y, z - dx * Math.sin(a) + dz * Math.cos(a)), 0x7d9aa8)); dot(0, 0, .17); dot(-.17, .2, .08); dot(0, .27, .08); dot(.17, .2, .08); };
+  for (let i = 0; i < 15; i++) { const a = i / 15 * 6.283; paw(dance.x + Math.sin(a) * 2.1, dance.z + Math.cos(a) * 2.1, a + 1.57); }
+  for (let i = 0; i < 7; i++) { paw(dance.x - 2.4 - i * 1.1, dance.z - i * .8 + (i % 2) * .4, -2.2); paw(dance.x + 2.3 + i * 1.1, dance.z + 1 + i * .7 + (i % 2) * .4, 1); }
+  g.push(tint(new THREE.CylinderGeometry(.09, .2, .3, 12, 1).rotateZ(1.2).translate(mouth.x, h(mouth) + .16, mouth.z), C.gold), tint(new THREE.IcosahedronGeometry(.55, 1).scale(1.3, .3, 1).translate(mouth.x, h(mouth), mouth.z), C.snow));
+  g.push(box(.8, .04, 1.05, music.x, h(music) + .16, music.z, C.cream, .5)); for (let i = 0; i < 4; i++) g.push(box(.56, .05, .035, music.x + (i - 1.5) * .11, h(music) + .17, music.z + (i - 1.5) * .2, C.dark, .5));
+  // a hollow log with something golden inside
+  const ly = h(horn); g.push(tint(new THREE.CylinderGeometry(.85, .95, 3, 12, 1, true).rotateZ(Math.PI / 2).translate(horn.x, ly + .7, horn.z - 1.6), C.bark), tint(new THREE.CylinderGeometry(.7, .7, 2.9, 12).rotateZ(Math.PI / 2).translate(horn.x, ly + .7, horn.z - 1.6), 0x241a14), box(2.6, .22, .9, horn.x, ly + 1.55, horn.z - 1.6, C.snow));
+  world.colliders.push({ x: horn.x - .8, z: horn.z - 1.6, r: .9 }, { x: horn.x + .8, z: horn.z - 1.6, r: .9 });
+  scene.add(merged(g));
 }
 
 function buildHill(scene, world, R) {
@@ -371,6 +435,9 @@ function buildNotes(scene, world) {
     const p = chutePoint(z, ramp ? 0 : 4 * Math.sin(phase));
     add(p.x, p.z, ramp ? 1.3 + 2.9 * Math.max(0, Math.sin((z - ramp - 6) / 38 * Math.PI)) : 1.1, true);
   }
+  // dropped by the cat as he runs: hidden until the chase
+  const run = new THREE.CatmullRomCurve3(CAT_RUN.map(([x, z]) => new THREE.Vector3(x, 0, z))); world.catRun = run;
+  for (let i = 1; i <= 12; i++) { const p = run.getPointAt(i / 13.5); add(p.x, p.z, 1.1, false); Object.assign(world.notes.at(-1), { trail: true, off: true }).obj.visible = false; }
   // hidden around the valley
   for (const [x, z] of [[-14, 30], [14, 46], [-14, 58], [13, 58], [0, 8], [4, -14], [8, -32], [-20, 6], [-38, 10], [-46, -14], [20, -20], [44, -18], [36, 18], [48, 14], [62, 22], [100, 6], [96, -26], [66, -34], [-60, 20], [54, -2]]) add(x, z, 1.1, false);
 }

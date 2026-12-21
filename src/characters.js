@@ -93,15 +93,23 @@ function quadruped({ fur, belly, len, r, legH, headR, snout, ear, tailR, tailL, 
     c.tail.rotation.set(.35 + Math.sin(c.t * 2) * .08 + (c.tailUp || 0), Math.sin(c.t * 3) * .35, 0);
     c.head.rotation.y = Math.sin(c.t * .9) * .2 * (1 - k); c.head.rotation.x = Math.sin(c.t * 1.7) * .05;
     if (c.pose === 'sit') { body.rotation.x = -.42; body.position.y = -.12; c.legs[2].rotation.x = c.legs[3].rotation.x = -1.1; c.legs[0].rotation.x = c.legs[1].rotation.x = .42; }
+    if (c.pose === 'stalk') { body.position.y = -.09; body.rotation.x = .1; c.head.rotation.x = -.1; c.tail.rotation.set(.1, Math.sin(c.t * 6) * .5, 0); }
     if (c.pose === 'dizzy') { c.head.rotation.set(.2, Math.sin(c.t * 7) * .5, Math.sin(c.t * 5) * .35); body.rotation.z = Math.sin(c.t * 5) * .06; } else body.rotation.z = 0;
     if (c.pose === 'caught') { body.rotation.x = .3; c.legs.forEach((l, i) => l.rotation.x = Math.sin(c.t * 9 + i * 2) * .3 * (c.wriggle ?? 1)); c.tail.rotation.set(1.35, 0, 0); }
   };
   return c;
 }
+/** The wolf's own French horn, for anyone who finds out why he really came. */
+export function makeHorn() {
+  const g = new THREE.Group(), o = { metalness: .55, roughness: .3 };
+  g.add(mesh(new THREE.TorusGeometry(.26, .05, 8, 24), C.gold, 0, 0, 0, o), mesh(new THREE.TorusGeometry(.17, .035, 8, 20), C.gold, .02, .02, .04, o), turned(mesh(CO(.24, .42, 16), C.gold, -.3, -.2, 0, o), 0, 0, 2.4 + Math.PI), turned(mesh(CY(.03, .03, .3, 7), C.gold, .22, .28, 0, o), 0, 0, -.6));
+  return g;
+}
 export const makeWolf = () => {
   const w = quadruped({ fur: 0x5d676d, belly: 0xc3c9c8, len: 1.25, r: .42, legH: .78, headR: .42, snout: 1.75, ear: .95, tailR: .17, tailL: .85, scale: 1.25 });
   for (const s of [-1, 1]) w.head.add(turned(mesh(BX(.2, .05, .07), 0x32393d, s * .17, .19, .37), 0, 0, s * .4), scaled(mesh(S(.26), 0x747f85, s * .3, -.12, -.04), .8, 1.1, .9), mesh(CO(.035, .11, 5), 0xffffff, s * .09, -.3, .62));
   w.body.add(scaled(mesh(S(.5), 0x4b555a, 0, 1.25, .5), 1.05, .95, .8));
+  w.horn = makeHorn(); w.horn.position.set(0, -.28, .95); w.horn.rotation.y = .5; w.horn.visible = false; w.head.add(w.horn);
   return w;
 };
 export const makeCat = () => {
